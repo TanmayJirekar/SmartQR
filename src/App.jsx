@@ -11,6 +11,7 @@ import EnquiriesPage from './pages/dashboard/EnquiriesPage';
 import QRCodePage from './pages/dashboard/QRCodePage';
 import { AnalyticsPage, SettingsPage, StorefrontDesignPage } from './pages/dashboard/SimplePages';
 import AdvertisementsPage from './pages/dashboard/AdvertisementsPage';
+import BookingsPage from './pages/dashboard/BookingsPage';
 import Storefront from './pages/Storefront';
 import AdminPage from './pages/admin/AdminPage';
 
@@ -41,6 +42,7 @@ export default function App() {
           <Route path="/dashboard/business" element={<BusinessSetup edit />} />
           <Route path="/dashboard/products" element={<GenericPage type="products" />} />
           <Route path="/dashboard/services" element={<GenericPage type="services" />} />
+          <Route path="/dashboard/bookings" element={<BookingsPage />} />
           <Route path="/dashboard/enquiries" element={<EnquiriesPage />} />
           <Route path="/dashboard/qr" element={<QRCodePage />} />
           <Route path="/dashboard/analytics" element={<AnalyticsPage />} />
