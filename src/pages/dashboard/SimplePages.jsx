@@ -7,7 +7,7 @@ import { BarChart3, Download, ImagePlus, MessageSquare, Package, Printer, Refres
 import toast from 'react-hot-toast';
 import { supabase } from '../../lib/supabase';
 import { useAuth } from '../../context/AuthContext';
-import { removeProfileAvatar, uploadProfileAvatar } from '../../lib/uploadImage';
+import { removeBusinessImage, removeProfileAvatar, uploadBusinessImage, uploadProfileAvatar } from '../../lib/uploadImage';
 
 export function AnalyticsPage() {
   const { user } = useAuth();
@@ -344,12 +344,165 @@ export function SettingsPage() {
 
 export function StorefrontDesignPage() {
   const { user } = useAuth();
-  const [color, setColor] = useState('#2563EB');
   const [business, setBusiness] = useState(null);
-  useEffect(() => { if (user) supabase.from('businesses').select('*').eq('owner_id', user.id).maybeSingle().then(({ data }) => { if (data) { setBusiness(data); setColor(data.theme_color || '#2563EB'); } }); }, [user]);
-  async function save() {
-    const { error } = await supabase.from('businesses').update({ theme_color: color }).eq('id', business.id);
-    if (error) toast.error(error.message); else toast.success('Design saved');
+  const [brandColor, setBrandColor] = useState('#2563EB');
+  const [accentColor, setAccentColor] = useState('#06B6D4');
+  const [style, setStyle] = useState('classic');
+  const [logoFile, setLogoFile] = useState(null);
+  const [logoPreview, setLogoPreview] = useState('');
+  const [logoRemoved, setLogoRemoved] = useState(false);
+  const [logoPositionX, setLogoPositionX] = useState(50);
+  const [logoPositionY, setLogoPositionY] = useState(50);
+  const [coverFile, setCoverFile] = useState(null);
+  const [coverPreview, setCoverPreview] = useState('');
+  const [coverRemoved, setCoverRemoved] = useState(false);
+  const [coverPositionX, setCoverPositionX] = useState(50);
+  const [coverPositionY, setCoverPositionY] = useState(50);
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    if (!user) return;
+    supabase.from('businesses').select('*').eq('owner_id', user.id).maybeSingle().then(({ data, error }) => {
+      if (error) return toast.error('Could not load storefront design settings.');
+      if (!data) return;
+      setBusiness(data);
+      setBrandColor(data.theme_color || '#2563EB');
+      setAccentColor(data.accent_color || '#06B6D4');
+      setStyle(data.storefront_style || 'classic');
+      setLogoPreview(data.logo_url || '');
+      setLogoPositionX(data.logo_position_x ?? 50);
+      setLogoPositionY(data.logo_position_y ?? 50);
+      setCoverPreview(data.cover_url || '');
+      setCoverPositionX(data.cover_position_x ?? 50);
+      setCoverPositionY(data.cover_position_y ?? 50);
+    });
+  }, [user]);
+
+  useEffect(() => {
+    if (!logoFile) return;
+    const previewUrl = URL.createObjectURL(logoFile);
+    setLogoPreview(previewUrl);
+    return () => URL.revokeObjectURL(previewUrl);
+  }, [logoFile]);
+
+  useEffect(() => {
+    if (!coverFile) return;
+    const previewUrl = URL.createObjectURL(coverFile);
+    setCoverPreview(previewUrl);
+    return () => URL.revokeObjectURL(previewUrl);
+  }, [coverFile]);
+
+  function chooseImage(event, setFile, message) {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return false;
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
+      toast.error('Choose a JPEG, PNG or WebP image.');
+      return false;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      toast.error(`${message} images must be 5 MB or smaller.`);
+      return false;
+    }
+    setFile(file);
+    return true;
   }
-  return <><div className="page-header"><div><span className="eyebrow">Customization</span><h1>Storefront Design</h1></div></div><section className="panel design-panel"><label>Primary theme color<input type="color" value={color} onChange={(e) => setColor(e.target.value)} /></label><div className="design-preview" style={{ '--preview': color }}><div className="preview-cover"></div><div className="preview-logo" style={{ overflow: 'hidden' }}>{business?.logo_url ? <img src={business.logo_url} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover', objectPosition: `${business.logo_position_x ?? 50}% ${business.logo_position_y ?? 50}%` }} /> : business?.name?.[0] || 'S'}</div><h3>{business?.name || 'Your Business'}</h3><button className="button primary">Preview action</button></div><button className="button primary" disabled={!business} onClick={save}>Save design</button></section></>;
+
+  async function cleanupUploads(uploads) {
+    for (const upload of uploads) {
+      try { await removeBusinessImage(upload.url); }
+      catch (error) { console.error('Could not clean up an unused storefront image upload.', error); }
+    }
+  }
+
+  async function save() {
+    if (!business) return;
+    setSaving(true);
+    const uploaded = [];
+    let logoUrl = logoRemoved ? null : business.logo_url || null;
+    let coverUrl = coverRemoved ? null : business.cover_url || null;
+    try {
+      if (logoFile) {
+        const image = await uploadBusinessImage(logoFile, user.id, business.id, 'branding');
+        uploaded.push(image);
+        logoUrl = image.url;
+      }
+      if (coverFile) {
+        const image = await uploadBusinessImage(coverFile, user.id, business.id, 'cover');
+        uploaded.push(image);
+        coverUrl = image.url;
+      }
+    } catch (error) {
+      await cleanupUploads(uploaded);
+      setSaving(false);
+      return toast.error(error.message || 'Could not upload the selected image.');
+    }
+    const payload = {
+      theme_color: brandColor,
+      accent_color: accentColor,
+      storefront_style: style,
+      logo_url: logoUrl,
+      logo_position_x: logoPositionX,
+      logo_position_y: logoPositionY,
+      cover_url: coverUrl,
+      cover_position_x: coverPositionX,
+      cover_position_y: coverPositionY,
+      updated_at: new Date().toISOString(),
+    };
+    const { error } = await supabase.from('businesses').update(payload).eq('id', business.id);
+    if (error) {
+      await cleanupUploads(uploaded);
+      setSaving(false);
+      return toast.error(error.message);
+    }
+    const previousImages = [business.logo_url, business.cover_url];
+    const nextImages = [logoUrl, coverUrl];
+    for (let index = 0; index < previousImages.length; index++) {
+      if (previousImages[index] && previousImages[index] !== nextImages[index]) {
+        try { await removeBusinessImage(previousImages[index]); }
+        catch (cleanupError) { toast.error(`Design saved, but an old image could not be removed: ${cleanupError.message}`); }
+      }
+    }
+    const updatedBusiness = { ...business, ...payload };
+    setBusiness(updatedBusiness);
+    setLogoPreview(logoUrl || '');
+    setCoverPreview(coverUrl || '');
+    setLogoFile(null);
+    setCoverFile(null);
+    setLogoRemoved(false);
+    setCoverRemoved(false);
+    setSaving(false);
+    toast.success('Storefront design saved');
+  }
+  return <>
+    <div className="page-header"><div><span className="eyebrow">Brand studio</span><h1>Storefront Design</h1><p>Personalise the storefront customers see after scanning your QR.</p></div></div>
+    {!business ? <div className="empty-state"><h2>Set up a business first</h2><p>Your storefront branding controls appear after business setup.</p></div> :
+      <div className="store-design-workspace">
+        <section className="panel store-design-controls">
+          <div className="design-section-heading"><span className="eyebrow">Your identity</span><h2>Logo and cover</h2></div>
+          <div className="design-image-control">
+            <div className="design-logo-preview">{logoPreview ? <img src={logoPreview} alt="Business logo preview" style={{ objectPosition: `${logoPositionX}% ${logoPositionY}%` }} /> : <span>{business.name?.[0] || 'B'}</span>}</div>
+            <div className="design-image-fields"><strong>Business logo</strong><small>Appears on your storefront and new QR downloads.</small><div className="button-row"><label className="button ghost small image-picker-button">Upload or replace<input type="file" accept="image/jpeg,image/png,image/webp" onChange={(event) => { if (chooseImage(event, setLogoFile, 'Logo')) setLogoRemoved(false); }} /></label>{logoPreview && <button className="button ghost small" type="button" onClick={() => { setLogoFile(null); setLogoPreview(''); setLogoRemoved(true); }}>Remove logo</button>}</div></div>
+          </div>
+          {logoPreview && <div className="image-position-controls"><label>Logo horizontal crop<input type="range" min="0" max="100" value={logoPositionX} onChange={(event) => setLogoPositionX(Number(event.target.value))} /><small>{logoPositionX}%</small></label><label>Logo vertical crop<input type="range" min="0" max="100" value={logoPositionY} onChange={(event) => setLogoPositionY(Number(event.target.value))} /><small>{logoPositionY}%</small></label></div>}
+          <div className="design-cover-control">
+            <div className={`design-cover-preview ${coverPreview ? 'has-cover' : ''}`} style={coverPreview ? { backgroundImage: `linear-gradient(90deg,rgba(15,23,42,.35),rgba(15,23,42,.05)),url("${coverPreview}")`, backgroundPosition: `${coverPositionX}% ${coverPositionY}%` } : { '--brand': brandColor, '--accent': accentColor }}><span>{coverPreview ? 'Cover photo preview' : 'Storefront cover'}</span></div>
+            <div className="design-image-fields"><strong>Cover image</strong><small>Wide image shown at the top of your storefront.</small><div className="button-row"><label className="button ghost small image-picker-button">Upload cover<input type="file" accept="image/jpeg,image/png,image/webp" onChange={(event) => { if (chooseImage(event, setCoverFile, 'Cover')) setCoverRemoved(false); }} /></label>{coverPreview && <button className="button ghost small" type="button" onClick={() => { setCoverFile(null); setCoverPreview(''); setCoverRemoved(true); }}>Remove cover</button>}</div></div>
+          </div>
+          {coverPreview && <div className="image-position-controls"><label>Cover horizontal crop<input type="range" min="0" max="100" value={coverPositionX} onChange={(event) => setCoverPositionX(Number(event.target.value))} /><small>{coverPositionX}%</small></label><label>Cover vertical crop<input type="range" min="0" max="100" value={coverPositionY} onChange={(event) => setCoverPositionY(Number(event.target.value))} /><small>{coverPositionY}%</small></label></div>}
+          <div className="design-section-heading"><span className="eyebrow">Look and feel</span><h2>Colors and style</h2></div>
+          <div className="design-color-controls"><label>Primary color<input type="color" value={brandColor} onChange={(event) => setBrandColor(event.target.value)} /></label><label>Accent color<input type="color" value={accentColor} onChange={(event) => setAccentColor(event.target.value)} /></label></div>
+          <fieldset className="store-style-picker"><legend>Storefront style</legend>{[['classic', 'Classic', 'Light and clean'], ['midnight', 'Midnight', 'Dark and elegant'], ['aurora', 'Aurora', 'Colorful and bold']].map(([value, name, description]) => <label className={style === value ? 'selected' : ''} key={value}><input type="radio" name="storefront-style" value={value} checked={style === value} onChange={() => setStyle(value)} /><span><strong>{name}</strong><small>{description}</small></span><i style={{ '--brand': brandColor, '--accent': accentColor }}></i></label>)}</fieldset>
+          <button className="button primary full" type="button" onClick={save} disabled={saving}>{saving ? 'Saving design...' : 'Save storefront design'}</button>
+        </section>
+        <section className="store-design-preview-panel">
+          <div className="design-live-label"><span></span>Live preview</div>
+          <div className={`store-design-live storefront-style-${style}`} style={{ '--brand': brandColor, '--accent': accentColor }}>
+            <div className="store-design-live-cover" style={coverPreview ? { backgroundImage: `linear-gradient(90deg,rgba(15,23,42,.25),rgba(15,23,42,.02)),url("${coverPreview}")`, backgroundPosition: `${coverPositionX}% ${coverPositionY}%` } : undefined}></div>
+            <div className="store-design-live-card"><div className="store-design-live-logo">{logoPreview ? <img src={logoPreview} alt="" style={{ objectPosition: `${logoPositionX}% ${logoPositionY}%` }} /> : business.name?.[0] || 'B'}</div><span className="store-category">{business.category || 'Local business'}</span><h2>{business.name}</h2><p>{business.description || 'Your business description will appear here.'}</p><div className="store-design-sample-items"><span></span><span></span><span></span></div><button className="button primary">Contact the shop</button></div>
+          </div>
+          <p className="store-design-preview-note">Preview your brand colors, image crop and storefront style before saving.</p>
+        </section>
+      </div>}
+  </>;
 }

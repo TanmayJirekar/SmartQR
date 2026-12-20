@@ -214,9 +214,9 @@ export default function Storefront() {
   }
 
   return (
-    <div className="public-store" style={{ '--brand': business.theme_color || '#2563EB' }}>
+    <div className={`public-store storefront-style-${business.storefront_style || 'classic'}`} style={{ '--brand': business.theme_color || '#2563EB', '--accent': business.accent_color || '#06B6D4' }}>
       <header className="storefront-nav"><a className="storefront-wordmark" href="/"><span><Sparkles size={16} /></span>SmartQR <b>Business</b></a><span className="storefront-pill">DIGITAL STOREFRONT</span></header>
-      <div className={`store-cover premium-store-cover ${business.cover_url ? 'has-cover-image' : ''}`} style={business.cover_url ? { backgroundImage: `linear-gradient(100deg,rgba(15,23,42,.45),rgba(15,23,42,.04)),url("${business.cover_url}")` } : undefined}><div className="cover-glow"></div></div>
+      <div className={`store-cover premium-store-cover ${business.cover_url ? 'has-cover-image' : ''}`} style={business.cover_url ? { backgroundImage: `linear-gradient(100deg,rgba(15,23,42,.45),rgba(15,23,42,.04)),url("${business.cover_url}")`, backgroundPosition: `${business.cover_position_x ?? 50}% ${business.cover_position_y ?? 50}%` } : undefined}><div className="cover-glow"></div></div>
       <div className="store-container">
         <section className="store-profile premium-store-profile">
           <div className="store-logo">{business.logo_url ? <img src={business.logo_url} alt={`${business.name} logo`} style={{ objectPosition: `${business.logo_position_x ?? 50}% ${business.logo_position_y ?? 50}%` }} /> : business.name?.[0]}</div>
