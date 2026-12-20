@@ -59,7 +59,16 @@ export default function QRCodePage() {
     context.save();
     drawRoundedRect(context, logoLeft, logoTop, logoSize, logoSize, logoSize * 0.12);
     context.clip();
-    drawImageCover(context, image, logoLeft, logoTop, logoSize, logoSize);
+    drawImageCover(
+      context,
+      image,
+      logoLeft,
+      logoTop,
+      logoSize,
+      logoSize,
+      business?.logo_position_x ?? 50,
+      business?.logo_position_y ?? 50,
+    );
     context.restore();
   }
 
@@ -105,6 +114,7 @@ export default function QRCodePage() {
       });
       if (logoSource) {
         const embeddedLogo = await imageAsDataUrl(logoSource);
+        const logoImage = await loadImage(embeddedLogo);
         const match = svg.match(/viewBox="0 0 ([\d.]+) ([\d.]+)"/);
         if (!match) throw new Error('Could not prepare the SVG QR code.');
         const width = Number(match[1]);
@@ -113,7 +123,15 @@ export default function QRCodePage() {
         const logo = Math.min(width, height) * 0.17;
         const x = (width - plate) / 2;
         const y = (height - plate) / 2;
-        svg = svg.replace('</svg>', `<rect x="${x}" y="${y}" width="${plate}" height="${plate}" rx="${plate * 0.18}" fill="#ffffff"/><image x="${(width - logo) / 2}" y="${(height - logo) / 2}" width="${logo}" height="${logo}" href="${embeddedLogo}" preserveAspectRatio="xMidYMid slice"/></svg>`);
+        const imageScale = Math.max(logo / logoImage.naturalWidth, logo / logoImage.naturalHeight);
+        const sourceWidth = logo / imageScale;
+        const sourceHeight = logo / imageScale;
+        const sourceX = (logoImage.naturalWidth - sourceWidth) * ((business.logo_position_x ?? 50) / 100);
+        const sourceY = (logoImage.naturalHeight - sourceHeight) * ((business.logo_position_y ?? 50) / 100);
+        const imageX = (width - logo) / 2;
+        const imageY = (height - logo) / 2;
+        const clippedLogo = `<svg x="${imageX}" y="${imageY}" width="${logo}" height="${logo}" viewBox="${sourceX} ${sourceY} ${sourceWidth} ${sourceHeight}" preserveAspectRatio="none"><image x="0" y="0" width="${logoImage.naturalWidth}" height="${logoImage.naturalHeight}" href="${embeddedLogo}"/></svg>`;
+        svg = svg.replace('</svg>', `<rect x="${x}" y="${y}" width="${plate}" height="${plate}" rx="${plate * 0.18}" fill="#ffffff"/>${clippedLogo}</svg>`);
       }
       downloadBlob(new Blob([svg], { type: 'image/svg+xml;charset=utf-8' }), `${business.slug}-qr.svg`);
     } catch (error) {
@@ -190,12 +208,12 @@ function drawRoundedRect(context, x, y, width, height, radius) {
   context.fill();
 }
 
-function drawImageCover(context, image, x, y, width, height) {
+function drawImageCover(context, image, x, y, width, height, positionX = 50, positionY = 50) {
   const scale = Math.max(width / image.naturalWidth, height / image.naturalHeight);
   const sourceWidth = width / scale;
   const sourceHeight = height / scale;
-  const sourceX = (image.naturalWidth - sourceWidth) / 2;
-  const sourceY = (image.naturalHeight - sourceHeight) / 2;
+  const sourceX = (image.naturalWidth - sourceWidth) * (positionX / 100);
+  const sourceY = (image.naturalHeight - sourceHeight) * (positionY / 100);
   context.drawImage(image, sourceX, sourceY, sourceWidth, sourceHeight, x, y, width, height);
 }
 

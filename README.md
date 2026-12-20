@@ -15,7 +15,7 @@ On Windows PowerShell, copy the environment file with `Copy-Item .env.example .e
 ## Supabase configuration
 
 1. Create a free Supabase project.
-2. In the SQL Editor, run migrations in order: `20261220000001_initial.sql`, `20261220000002_bookings.sql`, `20261220000003_store_orders.sql`, then `20261221000001_analytics_tracking.sql`.
+2. In the SQL Editor, run migrations in order: `20261220000001_initial.sql`, `20261220000002_bookings.sql`, `20261220000003_store_orders.sql`, `20261221000001_analytics_tracking.sql`, then `20261221000002_profile_brand_images.sql`.
 3. In Supabase Auth, enable Email/Password authentication and confirm email settings as required.
 4. Add the Vite URL and anon key to `.env`:
 

@@ -3,10 +3,11 @@ import {
   Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, Legend, Pie, PieChart,
   ResponsiveContainer, Tooltip, XAxis, YAxis,
 } from 'recharts';
-import { BarChart3, Download, MessageSquare, Package, Printer, RefreshCw, TrendingUp } from 'lucide-react';
+import { BarChart3, Download, ImagePlus, MessageSquare, Package, Printer, RefreshCw, TrendingUp, UserRound } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { supabase } from '../../lib/supabase';
 import { useAuth } from '../../context/AuthContext';
+import { removeProfileAvatar, uploadProfileAvatar } from '../../lib/uploadImage';
 
 export function AnalyticsPage() {
   const { user } = useAuth();
@@ -228,8 +229,91 @@ function csvCell(value) {
 }
 
 export function SettingsPage() {
-  const { user } = useAuth();
-  const [email, setEmail] = useState(user?.email || '');
+  const { user, profile, refreshProfile } = useAuth();
+  const [fullName, setFullName] = useState(profile?.full_name || '');
+  const [avatarFile, setAvatarFile] = useState(null);
+  const [avatarPreview, setAvatarPreview] = useState(profile?.avatar_url || '');
+  const [avatarRemoved, setAvatarRemoved] = useState(false);
+  const [positionX, setPositionX] = useState(profile?.avatar_position_x ?? 50);
+  const [positionY, setPositionY] = useState(profile?.avatar_position_y ?? 50);
+  const [savingProfile, setSavingProfile] = useState(false);
+
+  useEffect(() => {
+    if (avatarFile) return;
+    if (!avatarRemoved) setAvatarPreview(profile?.avatar_url || '');
+    setFullName(profile?.full_name || '');
+    setPositionX(profile?.avatar_position_x ?? 50);
+    setPositionY(profile?.avatar_position_y ?? 50);
+  }, [profile, avatarFile, avatarRemoved]);
+
+  useEffect(() => {
+    if (!avatarFile) return;
+    const previewUrl = URL.createObjectURL(avatarFile);
+    setAvatarPreview(previewUrl);
+    return () => URL.revokeObjectURL(previewUrl);
+  }, [avatarFile]);
+
+  function chooseAvatar(event) {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
+      return toast.error('Choose a JPEG, PNG or WebP profile picture.');
+    }
+    if (file.size > 5 * 1024 * 1024) return toast.error('Profile pictures must be 5 MB or smaller.');
+    setAvatarFile(file);
+    setAvatarRemoved(false);
+  }
+
+  function removeAvatar() {
+    setAvatarFile(null);
+    setAvatarPreview('');
+    setAvatarRemoved(true);
+  }
+
+  async function saveProfile(event) {
+    event.preventDefault();
+    if (!user) return;
+    setSavingProfile(true);
+    const previousAvatarPath = profile?.avatar_path || null;
+    let avatarPath = avatarRemoved ? null : previousAvatarPath;
+    let uploadedAvatar;
+    if (avatarFile) {
+      try {
+        uploadedAvatar = await uploadProfileAvatar(avatarFile, user.id);
+        avatarPath = uploadedAvatar.path;
+      } catch (error) {
+        setSavingProfile(false);
+        return toast.error(error.message || 'Profile picture upload failed.');
+      }
+    }
+    const { error } = await supabase.from('profiles').update({
+      full_name: fullName.trim(),
+      avatar_path: avatarPath,
+      avatar_position_x: positionX,
+      avatar_position_y: positionY,
+      updated_at: new Date().toISOString(),
+    }).eq('id', user.id);
+    if (error) {
+      if (uploadedAvatar) {
+        try { await removeProfileAvatar(uploadedAvatar.path); }
+        catch (cleanupError) { console.error('Could not clean up an unused profile picture upload.', cleanupError); }
+      }
+      setSavingProfile(false);
+      return toast.error(error.message);
+    }
+    setAvatarFile(null);
+    setAvatarRemoved(false);
+    setSavingProfile(false);
+    if (previousAvatarPath && previousAvatarPath !== avatarPath) {
+      try { await removeProfileAvatar(previousAvatarPath); }
+      catch (cleanupError) { toast.error(`Profile saved, but the old image could not be removed: ${cleanupError.message}`); }
+    }
+    try { await refreshProfile(); }
+    catch (refreshError) { toast.error(`Profile saved, but could not refresh the dashboard profile: ${refreshError.message}`); }
+    toast.success('Profile saved');
+  }
+
   async function exportData() {
     const { data: businesses } = await supabase.from('businesses').select('*').eq('owner_id', user.id);
     const blob = new Blob([JSON.stringify({ exportedAt: new Date().toISOString(), businesses: businesses || [] }, null, 2)], { type: 'application/json' });
@@ -239,7 +323,23 @@ export function SettingsPage() {
     if (!window.confirm('Delete your account data? This cannot be undone.')) return;
     toast.error('Account deletion requires a verified server-side confirmation flow.');
   }
-  return <><div className="page-header"><div><span className="eyebrow">Account</span><h1>Settings</h1></div></div><div className="settings-grid"><section className="panel"><h2>Account</h2><label>Email<input value={email} disabled /></label></section><section className="panel"><h2>Data & privacy</h2><button className="button ghost" onClick={exportData}>Export business data</button><button className="button danger-outline" onClick={deleteAccount}>Request account deletion</button></section></div></>;
+  return <>
+    <div className="page-header"><div><span className="eyebrow">Account</span><h1>Settings</h1></div></div>
+    <div className="settings-grid">
+      <form className="panel account-profile-panel" onSubmit={saveProfile}>
+        <h2>Profile</h2>
+        <div className="profile-image-editor">
+          <div className="profile-image-preview">{avatarPreview ? <img src={avatarPreview} alt="Profile preview" style={{ objectPosition: `${positionX}% ${positionY}%` }} /> : <UserRound size={32} />}</div>
+          <div className="profile-image-actions"><strong>Profile picture</strong><small>Shown in your dashboard. JPEG, PNG or WebP · up to 5 MB.</small><div className="button-row"><label className="button ghost small image-picker-button"><ImagePlus size={15} />Upload or replace<input type="file" accept="image/jpeg,image/png,image/webp" onChange={chooseAvatar} /></label>{avatarPreview && <button className="button ghost small" type="button" onClick={removeAvatar}>Remove image</button>}</div></div>
+        </div>
+        {avatarPreview && <div className="image-position-controls"><label>Horizontal crop<input type="range" min="0" max="100" value={positionX} onChange={(event) => setPositionX(Number(event.target.value))} /><small>{positionX}%</small></label><label>Vertical crop<input type="range" min="0" max="100" value={positionY} onChange={(event) => setPositionY(Number(event.target.value))} /><small>{positionY}%</small></label></div>}
+        <label>Full name<input value={fullName} onChange={(event) => setFullName(event.target.value)} maxLength="100" /></label>
+        <label>Email<input value={user?.email || ''} disabled /></label>
+        <button className="button primary" disabled={savingProfile}>{savingProfile ? 'Saving profile...' : 'Save profile'}</button>
+      </form>
+      <section className="panel data-privacy-panel"><h2>Data & privacy</h2><button className="button ghost" onClick={exportData}>Export business data</button><button className="button danger-outline" onClick={deleteAccount}>Request account deletion</button></section>
+    </div>
+  </>;
 }
 
 export function StorefrontDesignPage() {
@@ -251,5 +351,5 @@ export function StorefrontDesignPage() {
     const { error } = await supabase.from('businesses').update({ theme_color: color }).eq('id', business.id);
     if (error) toast.error(error.message); else toast.success('Design saved');
   }
-  return <><div className="page-header"><div><span className="eyebrow">Customization</span><h1>Storefront Design</h1></div></div><section className="panel design-panel"><label>Primary theme color<input type="color" value={color} onChange={(e) => setColor(e.target.value)} /></label><div className="design-preview" style={{ '--preview': color }}><div className="preview-cover"></div><div className="preview-logo">S</div><h3>{business?.name || 'Your Business'}</h3><button className="button primary">Preview action</button></div><button className="button primary" disabled={!business} onClick={save}>Save design</button></section></>;
+  return <><div className="page-header"><div><span className="eyebrow">Customization</span><h1>Storefront Design</h1></div></div><section className="panel design-panel"><label>Primary theme color<input type="color" value={color} onChange={(e) => setColor(e.target.value)} /></label><div className="design-preview" style={{ '--preview': color }}><div className="preview-cover"></div><div className="preview-logo" style={{ overflow: 'hidden' }}>{business?.logo_url ? <img src={business.logo_url} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover', objectPosition: `${business.logo_position_x ?? 50}% ${business.logo_position_y ?? 50}%` }} /> : business?.name?.[0] || 'S'}</div><h3>{business?.name || 'Your Business'}</h3><button className="button primary">Preview action</button></div><button className="button primary" disabled={!business} onClick={save}>Save design</button></section></>;
 }

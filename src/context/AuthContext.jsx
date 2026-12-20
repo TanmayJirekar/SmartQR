@@ -26,26 +26,39 @@ export function AuthProvider({ children }) {
       setLoading(false);
       return;
     }
-    supabase
-      .from('profiles')
-      .select('*')
-      .eq('id', session.user.id)
-      .maybeSingle()
-      .then(({ data }) => {
-        setProfile(data);
-        setLoading(false);
-      });
+    loadProfile(session.user.id)
+      .then(setProfile)
+      .catch((error) => console.error('Could not load the account profile.', error))
+      .finally(() => setLoading(false));
   }, [session]);
+
+  async function refreshProfile() {
+    if (!session?.user) return null;
+    const data = await loadProfile(session.user.id);
+    setProfile(data);
+    return data;
+  }
 
   const value = {
     session,
     user: session?.user ?? null,
     profile,
+    refreshProfile,
     loading,
     isConfigured: isSupabaseConfigured,
   };
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
+}
+
+async function loadProfile(userId) {
+  const { data, error } = await supabase.from('profiles').select('*').eq('id', userId).maybeSingle();
+  if (error) throw error;
+  if (!data?.avatar_path) return data;
+  const { data: signedUrl, error: signedUrlError } = await supabase.storage
+    .from('profile-avatars').createSignedUrl(data.avatar_path, 604800);
+  if (signedUrlError) throw signedUrlError;
+  return { ...data, avatar_url: signedUrl.signedUrl };
 }
 
 export function useAuth() {

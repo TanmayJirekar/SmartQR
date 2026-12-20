@@ -219,7 +219,7 @@ export default function Storefront() {
       <div className={`store-cover premium-store-cover ${business.cover_url ? 'has-cover-image' : ''}`} style={business.cover_url ? { backgroundImage: `linear-gradient(100deg,rgba(15,23,42,.45),rgba(15,23,42,.04)),url("${business.cover_url}")` } : undefined}><div className="cover-glow"></div></div>
       <div className="store-container">
         <section className="store-profile premium-store-profile">
-          <div className="store-logo">{business.logo_url ? <img src={business.logo_url} alt={`${business.name} logo`} /> : business.name?.[0]}</div>
+          <div className="store-logo">{business.logo_url ? <img src={business.logo_url} alt={`${business.name} logo`} style={{ objectPosition: `${business.logo_position_x ?? 50}% ${business.logo_position_y ?? 50}%` }} /> : business.name?.[0]}</div>
           <div className="store-identity"><span className="store-category">{business.category || 'Local business'}</span><h1>{business.name}</h1><p>{business.description || 'Welcome to our store.'}</p></div>
           <button className="icon-button store-share" onClick={share} aria-label="Share storefront"><Share2 size={19} /></button>
           <div className="store-action-row">

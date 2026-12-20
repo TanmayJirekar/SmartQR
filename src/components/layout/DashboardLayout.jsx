@@ -42,7 +42,7 @@ export default function DashboardLayout() {
       </aside>
       {open && <button className="sidebar-backdrop" aria-label="Close menu" onClick={() => setOpen(false)} />}
       <div className="dashboard-main">
-        <header className="dashboard-topbar"><button className="icon-button dashboard-menu" onClick={() => setOpen(true)}><Menu /></button><div><small>Welcome back</small><strong>{profile?.full_name || 'Business owner'}</strong></div></header>
+        <header className="dashboard-topbar"><button className="icon-button dashboard-menu" onClick={() => setOpen(true)}><Menu /></button><div className="dashboard-topbar-user">{profile?.avatar_url ? <img src={profile.avatar_url} alt="" style={{ objectPosition: `${profile.avatar_position_x ?? 50}% ${profile.avatar_position_y ?? 50}%` }} /> : <span className="dashboard-user-placeholder"><UserRound size={18} /></span>}<div><small>Welcome back</small><strong>{profile?.full_name || 'Business owner'}</strong></div></div></header>
         <div className="dashboard-content"><Outlet /></div>
       </div>
     </div>
