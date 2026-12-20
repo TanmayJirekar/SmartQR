@@ -298,13 +298,30 @@ export default function Storefront() {
 
 function getSessionId() {
   const key = 'smartqr-session';
-  let value = sessionStorage.getItem(key);
-  if (!value) { value = crypto.randomUUID(); sessionStorage.setItem(key, value); }
+  try {
+    const stored = sessionStorage.getItem(key);
+    if (stored) return stored;
+  } catch (error) {
+    console.warn('Could not read the analytics session from browser storage.', error);
+  }
+  const browserCrypto = globalThis.crypto;
+  const value = browserCrypto && typeof browserCrypto.randomUUID === 'function'
+    ? browserCrypto.randomUUID()
+    : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
+  try {
+    sessionStorage.setItem(key, value);
+  } catch (error) {
+    console.warn('Could not save the analytics session to browser storage.', error);
+  }
   return value;
 }
 function track(businessId, eventType, referrerType = 'storefront') {
-  supabase.from('analytics_events')
-    .insert({ business_id: businessId, event_type: eventType, session_id: getSessionId(), referrer_type: referrerType })
+  supabase.rpc('record_analytics_event', {
+    p_business_id: businessId,
+    p_event_type: eventType,
+    p_session_id: getSessionId(),
+    p_referrer_type: referrerType,
+  })
     .then(({ error }) => { if (error) console.error(`Could not record analytics event "${eventType}".`, error); })
     .catch((error) => console.error(`Could not record analytics event "${eventType}".`, error));
 }
