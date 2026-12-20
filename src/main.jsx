@@ -6,6 +6,7 @@ import { Toaster } from 'react-hot-toast';
 import App from './App';
 import { AuthProvider } from './context/AuthContext';
 import './styles.css';
+import './premium.css';
 
 if (import.meta.env.VITE_ADSENSE_ENABLED === 'true' && import.meta.env.VITE_ADSENSE_CLIENT_ID) {
   const adsense = document.createElement('script');

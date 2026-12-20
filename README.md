@@ -37,6 +37,10 @@ Configure these Auth redirect URLs:
 
 The migration creates the `business-assets` public storage bucket with a 5 MB limit and JPEG, PNG and WebP MIME restrictions. Upgrade storage or moderation policy as needed for production.
 
+Product and service images are uploaded to this bucket under the authenticated owner's folder. The catalogue form accepts JPEG, PNG and WebP files up to 5 MB. QR codes can include a locally selected center logo (up to 2 MB), color and size customizations, and an aurora, midnight or paper poster theme. Download a fresh QR after changing its appearance; already printed QR codes do not update.
+
+Storefronts render uploaded product and service images in the public catalogue. Test the public storefront and scan downloaded QR files on both iOS and Android before printing a batch.
+
 ## Administrator bootstrap
 
 There are no default admin credentials. After a verified user registers:
