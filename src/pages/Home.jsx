@@ -47,7 +47,7 @@ export default function Home() {
             [QrCode, 'Free QR generator', 'Generate, customise and download print-ready QR codes.'],
             [Store, 'Digital storefront', 'Give every business a fast, shareable public page.'],
             [Package, 'Product catalogue', 'Manage products, categories, pricing and availability.'],
-            [MessageCircle, 'WhatsApp ordering', 'Turn customer interest into a clear WhatsApp enquiry.'],
+            [ShoppingBag, 'Product ordering', 'Let customers add products to a cart and request delivery from your storefront.'],
             [Users, 'Customer enquiries', 'Receive and manage enquiries from your dashboard.'],
             [BarChart3, 'QR analytics', 'Understand visits, clicks and customer actions with real events.'],
           ].map(([Icon, title, text]) => (
@@ -87,7 +87,7 @@ export default function Home() {
             ['Is SmartQR free?', 'Yes. Core storefront, catalogue, QR and enquiry tools do not require a subscription.'],
             ['Do customers need an account?', 'No. Published storefronts and enquiry actions are available without login.'],
             ['Can I print the QR code?', 'Yes. Generate PNG, SVG or printable poster formats from the dashboard.'],
-            ['How do orders work?', 'WhatsApp messages are enquiries or order requests, not confirmed orders or payments.'],
+            ['How do orders work?', 'Customers send an order request with delivery details. The shop confirms availability and arranges payment directly.'],
           ].map(([q, a]) => <details key={q}><summary>{q}</summary><p>{a}</p></details>)}
         </div>
       </section>

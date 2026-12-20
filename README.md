@@ -15,7 +15,7 @@ On Windows PowerShell, copy the environment file with `Copy-Item .env.example .e
 ## Supabase configuration
 
 1. Create a free Supabase project.
-2. In the SQL Editor, run `supabase/migrations/20261220000001_initial.sql`, then run `supabase/migrations/20261220000002_bookings.sql`.
+2. In the SQL Editor, run migrations in order: `20261220000001_initial.sql`, `20261220000002_bookings.sql`, then `20261220000003_store_orders.sql`.
 3. In Supabase Auth, enable Email/Password authentication and confirm email settings as required.
 4. Add the Vite URL and anon key to `.env`:
 
@@ -39,7 +39,7 @@ The migration creates the `business-assets` public storage bucket with a 5 MB li
 
 Product and service images are uploaded to this bucket under the authenticated owner's folder. The catalogue form accepts JPEG, PNG and WebP files up to 5 MB. QR codes can include a locally selected center logo (up to 2 MB), color and size customizations, and an aurora, midnight or paper poster theme. Download a fresh QR after changing its appearance; already printed QR codes do not update.
 
-Storefronts render uploaded product and service images in the public catalogue. Test the public storefront and scan downloaded QR files on both iOS and Android before printing a batch.
+Storefronts render uploaded product and service images in the public catalogue. Customers can submit delivery order requests and service booking requests; owners manage them in the dashboard. Online checkout payments and automatic email/SMS notifications are not configured. Test the public storefront and scan downloaded QR files on both iOS and Android before printing a batch.
 
 ## Administrator bootstrap
 
@@ -90,6 +90,8 @@ This Vite SPA uses dynamic client-side metadata. For reliable social crawler pre
 - Complete business setup and publish.
 - Create, edit and delete products/services.
 - Submit a storefront enquiry and confirm the owner sees it.
+- Submit a product order with delivery details and confirm the owner can update its status.
+- Book a listed service and confirm its selected appointment time appears in the owner dashboard.
 - Verify cross-owner records are denied by RLS.
 - Confirm an unpublished or deleted storefront is inaccessible.
 - Generate PNG/SVG QR values and scan the public URL.

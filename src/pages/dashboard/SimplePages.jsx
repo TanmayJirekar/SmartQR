@@ -18,12 +18,13 @@ export function AnalyticsPage() {
   }, [user, days]);
   const chart = Object.values(events.reduce((acc, event) => {
     const day = event.created_at.slice(0, 10);
-    acc[day] ||= { date: day, visits: 0, enquiries: 0 };
+    acc[day] ||= { date: day, visits: 0, enquiries: 0, orders: 0 };
     if (event.event_type === 'storefront_visit') acc[day].visits++;
     if (event.event_type === 'enquiry_submission') acc[day].enquiries++;
+    if (event.event_type === 'order_submission') acc[day].orders++;
     return acc;
   }, {}));
-  return <><div className="page-header"><div><span className="eyebrow">Real-time data</span><h1>Analytics</h1></div><select className="range-select" value={days} onChange={(e) => setDays(e.target.value)}><option value="7">Last 7 days</option><option value="30">Last 30 days</option><option value="90">Last 90 days</option></select></div><div className="chart-panel panel"><h2>Storefront visits & enquiries</h2>{chart.length ? <ResponsiveContainer width="100%" height={320}><LineChart data={chart}><XAxis dataKey="date" /><YAxis allowDecimals={false} /><Tooltip /><Line type="monotone" dataKey="visits" stroke="#2563EB" strokeWidth={3} /><Line type="monotone" dataKey="enquiries" stroke="#06B6D4" strokeWidth={3} /></LineChart></ResponsiveContainer> : <div className="empty-inline">No analytics in this period.</div>}</div></>;
+  return <><div className="page-header"><div><span className="eyebrow">Real-time data</span><h1>Analytics</h1></div><select className="range-select" value={days} onChange={(e) => setDays(e.target.value)}><option value="7">Last 7 days</option><option value="30">Last 30 days</option><option value="90">Last 90 days</option></select></div><div className="chart-panel panel"><h2>Visits, enquiries & orders</h2>{chart.length ? <ResponsiveContainer width="100%" height={320}><LineChart data={chart}><XAxis dataKey="date" /><YAxis allowDecimals={false} /><Tooltip /><Line type="monotone" dataKey="visits" stroke="#2563EB" strokeWidth={3} /><Line type="monotone" dataKey="enquiries" stroke="#06B6D4" strokeWidth={3} /><Line type="monotone" dataKey="orders" stroke="#16A34A" strokeWidth={3} /></LineChart></ResponsiveContainer> : <div className="empty-inline">No analytics in this period.</div>}</div></>;
 }
 
 export function SettingsPage() {

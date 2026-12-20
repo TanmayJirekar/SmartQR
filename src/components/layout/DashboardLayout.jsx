@@ -1,5 +1,5 @@
 import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom';
-import { BarChart3, BriefcaseBusiness, CalendarDays, LayoutDashboard, LogOut, Menu, Package, QrCode, Settings, ShoppingBag, Store, UserRound, Megaphone, MessageSquare } from 'lucide-react';
+import { BarChart3, BriefcaseBusiness, CalendarDays, LayoutDashboard, LogOut, Menu, Package, QrCode, Settings, ShoppingBag, Store, UserRound, Megaphone, MessageSquare, ShoppingCart } from 'lucide-react';
 import { useState } from 'react';
 import { supabase } from '../../lib/supabase';
 import toast from 'react-hot-toast';
@@ -16,6 +16,7 @@ export default function DashboardLayout() {
     ['/dashboard/products', Package, 'Products'],
     ['/dashboard/services', ShoppingBag, 'Services'],
     ['/dashboard/bookings', CalendarDays, 'Bookings'],
+    ['/dashboard/orders', ShoppingCart, 'Orders'],
     ['/dashboard/enquiries', MessageSquare, 'Enquiries'],
     ['/dashboard/qr', QrCode, 'QR Code'],
     ['/dashboard/analytics', BarChart3, 'Analytics'],

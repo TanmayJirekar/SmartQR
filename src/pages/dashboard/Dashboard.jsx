@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { BarChart3, MessageSquare, Package, ScanLine, ShoppingBag, ExternalLink } from 'lucide-react';
+import { BarChart3, MessageSquare, Package, ScanLine, ShoppingBag, ExternalLink, ShoppingCart } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { useAuth } from '../../context/AuthContext';
 import AdSlot from '../../components/common/AdSlot';
@@ -8,7 +8,7 @@ import AdSlot from '../../components/common/AdSlot';
 export default function DashboardOverview() {
   const { user } = useAuth();
   const [business, setBusiness] = useState(null);
-  const [stats, setStats] = useState({ products: 0, services: 0, enquiries: 0, scans: 0, whatsapp: 0 });
+  const [stats, setStats] = useState({ products: 0, services: 0, enquiries: 0, orders: 0, scans: 0, whatsapp: 0 });
   const [events, setEvents] = useState([]);
 
   useEffect(() => {
@@ -17,10 +17,11 @@ export default function DashboardOverview() {
       const { data } = await supabase.from('businesses').select('*').eq('owner_id', user.id).order('created_at').limit(1).maybeSingle();
       setBusiness(data);
       if (!data) return;
-      const [products, services, enquiries, analytics] = await Promise.all([
+      const [products, services, enquiries, orders, analytics] = await Promise.all([
         supabase.from('products').select('id', { count: 'exact', head: true }).eq('business_id', data.id),
         supabase.from('services').select('id', { count: 'exact', head: true }).eq('business_id', data.id),
         supabase.from('enquiries').select('id', { count: 'exact', head: true }).eq('business_id', data.id),
+        supabase.from('store_orders').select('id', { count: 'exact', head: true }).eq('business_id', data.id),
         supabase.from('analytics_events').select('event_type').eq('business_id', data.id).order('created_at', { ascending: false }).limit(500),
       ]);
       const rows = analytics.data || [];
@@ -28,6 +29,7 @@ export default function DashboardOverview() {
         products: products.count || 0,
         services: services.count || 0,
         enquiries: enquiries.count || 0,
+        orders: orders.count || 0,
         scans: rows.filter((e) => e.event_type === 'storefront_visit').length,
         whatsapp: rows.filter((e) => e.event_type === 'whatsapp_click').length,
       });
@@ -41,6 +43,7 @@ export default function DashboardOverview() {
     ['WhatsApp clicks', stats.whatsapp, MessageSquare],
     ['Products', stats.products, Package],
     ['Enquiries', stats.enquiries, MessageSquare],
+    ['Orders', stats.orders, ShoppingCart],
   ];
 
   if (!business) return (
@@ -50,7 +53,7 @@ export default function DashboardOverview() {
   return (
     <>
       <div className="page-header"><div><span className="eyebrow">Overview</span><h1>{business.name}</h1></div>{business.is_published && <a className="button ghost" href={`/b/${business.slug}`} target="_blank" rel="noreferrer">View storefront <ExternalLink size={16} /></a>}</div>
-      <div className="stat-grid">{cards.map(([label, value, Icon]) => <article className="stat-card" key={label}><div className="stat-icon"><Icon /></div><div><span>{label}</span><strong>{value}</strong></div></article>)}</div>
+      <div className="stat-grid dashboard-overview-stats">{cards.map(([label, value, Icon]) => <article className="stat-card" key={label}><div className="stat-icon"><Icon /></div><div><span>{label}</span><strong>{value}</strong></div></article>)}</div>
       <AdSlot type="dashboard-banner" className="dashboard-ad" />
       <div className="dashboard-grid">
         <section className="panel"><div className="panel-header"><h2>Recent activity</h2></div>{events.length ? <div className="activity-list">{events.map((event, index) => <div key={index}><span className="activity-dot"></span><p>{event.event_type.replaceAll('_', ' ')}</p></div>)}</div> : <div className="empty-inline">No analytics events yet.</div>}</section>

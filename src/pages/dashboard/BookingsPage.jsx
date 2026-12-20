@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { CalendarDays, Clock3, Plus, Trash2 } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { supabase } from '../../lib/supabase';
 import { useAuth } from '../../context/AuthContext';
@@ -13,6 +14,7 @@ export default function BookingsPage() {
   const { user } = useAuth();
   const [business, setBusiness] = useState(null);
   const [services, setServices] = useState([]);
+  const [catalogueServices, setCatalogueServices] = useState([]);
   const [availability, setAvailability] = useState([]);
   const [bookings, setBookings] = useState([]);
   const [showService, setShowService] = useState(false);
@@ -24,12 +26,14 @@ export default function BookingsPage() {
     const { data: biz } = await supabase.from('businesses').select('*').eq('owner_id', user.id).maybeSingle();
     setBusiness(biz);
     if (!biz) { setLoading(false); return; }
-    const [serviceResult, availabilityResult, bookingResult] = await Promise.all([
+    const [serviceResult, catalogueResult, availabilityResult, bookingResult] = await Promise.all([
       supabase.from('booking_services').select('*').eq('business_id', biz.id).order('display_order'),
+      supabase.from('services').select('id,name,description,price').eq('business_id', biz.id).eq('is_available', true).order('name'),
       supabase.from('booking_availability').select('*').eq('business_id', biz.id).order('weekday'),
       supabase.from('bookings').select('*,booking_services(name)').eq('business_id', biz.id).order('booking_date', { ascending: false }).order('start_time', { ascending: false }),
     ]);
     setServices(serviceResult.data || []);
+    setCatalogueServices(catalogueResult.data || []);
     setAvailability(availabilityResult.data || []);
     setBookings(bookingResult.data || []);
     setLoading(false);
@@ -40,13 +44,16 @@ export default function BookingsPage() {
   async function saveService(event) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
+    const catalogueService = catalogueServices.find((service) => service.id === form.get('catalog_service_id'));
+    if (!catalogueService) return toast.error('Choose a service from your catalogue first');
     const payload = {
       business_id: business.id,
-      name: form.get('name'),
-      description: form.get('description') || null,
+      catalog_service_id: catalogueService.id,
+      name: catalogueService.name,
+      description: catalogueService.description,
       duration_minutes: Number(form.get('duration')),
       slot_interval_minutes: Number(form.get('interval')),
-      price: form.get('price') || null,
+      price: catalogueService.price,
       capacity: Number(form.get('capacity')),
       is_active: form.get('active') === 'on',
     };
@@ -93,13 +100,17 @@ export default function BookingsPage() {
     toast.success(`Booking ${status}`);
   }
 
+  const servicesAvailableForBooking = catalogueServices.filter(
+    (catalogueService) => !services.some((service) => service.catalog_service_id === catalogueService.id),
+  );
+
   return (
     <>
       <div className="page-header">
         <div><span className="eyebrow">Appointments</span><h1>Bookings</h1></div>
         {business && <div className="button-row">
           <button className="button ghost" onClick={() => setShowHours(true)}><Clock3 size={16} />Availability</button>
-          <button className="button primary" onClick={() => setShowService(true)}><Plus size={16} />Add service</button>
+          <button className="button primary" onClick={() => setShowService(true)} disabled={!servicesAvailableForBooking.length}><Plus size={16} />Add service</button>
         </div>}
       </div>
       {!business ? <div className="empty-state"><h2>Set up a business first</h2><p>Add your business before accepting bookings.</p></div> :
@@ -113,6 +124,7 @@ export default function BookingsPage() {
 
         <section className="panel booking-services-panel">
           <div className="panel-header"><h2>Bookable services</h2></div>
+          {catalogueServices.length === 0 && <div className="info-banner">Add a service to your catalogue before enabling online bookings. <Link to="/dashboard/services">Go to Services</Link></div>}
           {services.length === 0 ? <div className="empty-inline">No booking services yet.</div> :
             <div className="booking-service-list">{services.map((service) => <article key={service.id}>
               <div><h3>{service.name}</h3><p>{service.description || 'No description'}</p><small>{service.duration_minutes} min · capacity {service.capacity} · every {service.slot_interval_minutes} min</small></div>
@@ -137,8 +149,7 @@ export default function BookingsPage() {
       {showService && <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && setShowService(false)}>
         <form className="modal form" onSubmit={saveService}>
           <div className="modal-header"><div><span className="eyebrow">New service</span><h2>Add booking service</h2></div><button type="button" className="icon-button" onClick={() => setShowService(false)}>×</button></div>
-          <label>Name<input name="name" required placeholder="Haircut, table, consultation..." /></label>
-          <label>Description<textarea name="description" rows="3" /></label>
+          <label>Catalogue service<select name="catalog_service_id" required defaultValue=""><option value="" disabled>Choose a service</option>{servicesAvailableForBooking.map((service) => <option key={service.id} value={service.id}>{service.name}</option>)}</select></label>
           <div className="form-grid">
             <label>Duration (minutes)<input name="duration" type="number" min="5" max="1440" defaultValue="30" required /></label>
             <label>Slot interval (minutes)<input name="interval" type="number" min="5" max="1440" defaultValue="30" required /></label>
