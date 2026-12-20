@@ -44,7 +44,7 @@ export default function Storefront() {
       const availableBookingServices = bookingServiceData.data || [];
       setBookingServices(availableBookingServices);
       if (availableBookingServices[0]) setBookingServiceId(availableBookingServices[0].id);
-      supabase.from('analytics_events').insert({ business_id: data.id, event_type: 'storefront_visit', session_id: getSessionId(), referrer_type: document.referrer ? 'referrer' : 'direct' });
+      track(data.id, 'storefront_visit', document.referrer ? 'referrer' : 'direct');
       setLoading(false);
     }
     load();
@@ -111,6 +111,11 @@ export default function Storefront() {
     setCheckoutOpen(true);
   }
 
+  function openProduct(product) {
+    setActiveProduct(product);
+    track(business.id, 'product_click');
+  }
+
   function changeQuantity(productId, amount) {
     if (amount > 0 && cart.find((item) => item.id === productId)?.quantity >= 99) {
       toast.error('You can add up to 99 of each product.');
@@ -146,12 +151,7 @@ export default function Storefront() {
     });
     setOrderSubmitting(false);
     if (error) return toast.error(error.message || 'Could not submit your order.');
-    supabase.from('analytics_events').insert({
-      business_id: business.id,
-      event_type: 'order_submission',
-      session_id: getSessionId(),
-      referrer_type: 'storefront',
-    });
+    track(business.id, 'order_submission');
     setCart([]);
     setCheckoutOpen(false);
     toast.success(`Order request sent · #${String(orderId).slice(0, 8).toUpperCase()}`);
@@ -171,7 +171,7 @@ export default function Storefront() {
     });
     setEnquiring(false);
     if (error) return toast.error('Could not submit your enquiry.');
-    supabase.from('analytics_events').insert({ business_id: business.id, event_type: 'enquiry_submission', session_id: getSessionId(), referrer_type: 'storefront' });
+    track(business.id, 'enquiry_submission');
     event.currentTarget.reset();
     toast.success('Enquiry submitted');
   }
@@ -193,12 +193,7 @@ export default function Storefront() {
     });
     setBookingSubmitting(false);
     if (error) return toast.error(error.message || 'Could not create the booking.');
-    supabase.from('analytics_events').insert({
-      business_id: business.id,
-      event_type: 'booking_submission',
-      session_id: getSessionId(),
-      referrer_type: 'storefront',
-    });
+    track(business.id, 'booking_submission');
     event.currentTarget.reset();
     setBookingSlot('');
     setActiveService(null);
@@ -241,7 +236,7 @@ export default function Storefront() {
             {products.length > 0 && <div className="store-toolbar premium-store-toolbar"><div><span className="eyebrow">Made for you</span><h2>Explore the collection</h2></div><label><Search size={18} /><input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Find something..." /></label></div>}
             {products.length > 0 && <div className="catalog-filters"><button className={!featuredOnly ? 'active' : ''} onClick={() => setFeaturedOnly(false)}>All items <span>{products.length}</span></button><button className={featuredOnly ? 'active' : ''} onClick={() => setFeaturedOnly(true)}>Featured</button></div>}
             {products.length > 0 && <section className="store-section premium-store-section"><div className="store-grid">{visibleProducts.map((product) => <article className="product-card premium-product-card" key={product.id}>
-              <button type="button" className="product-detail-trigger" onClick={() => setActiveProduct(product)}>
+              <button type="button" className="product-detail-trigger" onClick={() => openProduct(product)}>
                 <div className="product-image">{product.image_url ? <img src={product.image_url} alt={product.name} loading="lazy" /> : <span className="product-placeholder"><Package size={28} /></span>}{product.is_featured && <span className="featured-ribbon"><Sparkles size={12} />Featured</span>}</div>
                 <h3>{product.name}</h3>
               </button>
@@ -307,8 +302,11 @@ function getSessionId() {
   if (!value) { value = crypto.randomUUID(); sessionStorage.setItem(key, value); }
   return value;
 }
-function track(businessId, eventType) {
-  supabase.from('analytics_events').insert({ business_id: businessId, event_type: eventType, session_id: getSessionId(), referrer_type: 'storefront' });
+function track(businessId, eventType, referrerType = 'storefront') {
+  supabase.from('analytics_events')
+    .insert({ business_id: businessId, event_type: eventType, session_id: getSessionId(), referrer_type: referrerType })
+    .then(({ error }) => { if (error) console.error(`Could not record analytics event "${eventType}".`, error); })
+    .catch((error) => console.error(`Could not record analytics event "${eventType}".`, error));
 }
 
 function getProductPrice(product) {

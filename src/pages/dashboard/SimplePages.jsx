@@ -1,5 +1,9 @@
 import { useEffect, useState } from 'react';
-import { LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer } from 'recharts';
+import {
+  Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, Legend, Pie, PieChart,
+  ResponsiveContainer, Tooltip, XAxis, YAxis,
+} from 'recharts';
+import { BarChart3, Download, MessageSquare, Package, Printer, RefreshCw, TrendingUp } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { supabase } from '../../lib/supabase';
 import { useAuth } from '../../context/AuthContext';
@@ -7,24 +11,220 @@ import { useAuth } from '../../context/AuthContext';
 export function AnalyticsPage() {
   const { user } = useAuth();
   const [days, setDays] = useState('30');
-  const [events, setEvents] = useState([]);
+  const [business, setBusiness] = useState(null);
+  const [report, setReport] = useState({ events: [], enquiries: [], bookings: [], orders: [] });
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [warnings, setWarnings] = useState([]);
+  const [reloadToken, setReloadToken] = useState(0);
+
   useEffect(() => {
     if (!user) return;
-    supabase.from('businesses').select('id').eq('owner_id', user.id).maybeSingle().then(({ data: business }) => {
-      if (!business) return;
-      const since = new Date(Date.now() - Number(days) * 86400000).toISOString();
-      supabase.from('analytics_events').select('event_type,created_at').eq('business_id', business.id).gte('created_at', since).order('created_at').then(({ data }) => setEvents(data || []));
+    let cancelled = false;
+    async function load() {
+      setLoading(true);
+      setError('');
+      setWarnings([]);
+      const { data: currentBusiness, error: businessError } = await supabase
+        .from('businesses').select('id,name,slug').eq('owner_id', user.id).order('created_at').limit(1).maybeSingle();
+      if (cancelled) return;
+      if (businessError) {
+        setError('We could not load your business analytics. Please try again.');
+        setLoading(false);
+        return;
+      }
+      setBusiness(currentBusiness);
+      if (!currentBusiness) {
+        setReport({ events: [], enquiries: [], bookings: [], orders: [] });
+        setLoading(false);
+        return;
+      }
+
+      const start = new Date();
+      start.setDate(start.getDate() - Number(days) + 1);
+      start.setHours(0, 0, 0, 0);
+      const since = start.toISOString();
+      const results = await Promise.allSettled([
+        fetchAnalyticsRows('analytics_events', 'id,event_type,created_at,referrer_type', currentBusiness.id, since),
+        fetchAnalyticsRows('enquiries', 'id,created_at', currentBusiness.id, since),
+        fetchAnalyticsRows('bookings', 'id,created_at,status', currentBusiness.id, since),
+        fetchAnalyticsRows('store_orders', 'id,created_at,status,total_amount', currentBusiness.id, since),
+      ]);
+      if (cancelled) return;
+
+      const labels = ['analytics events', 'enquiries', 'bookings', 'orders'];
+      const warningsFound = [];
+      const rows = results.map((result, index) => {
+        if (result.status === 'fulfilled') return result.value;
+        warningsFound.push(`${labels[index]} could not be loaded.`);
+        return [];
+      });
+      if (results[0].status === 'rejected') {
+        setError('Analytics events could not be loaded. Check your Supabase connection and analytics table policies.');
+      } else {
+        setReport({ events: rows[0], enquiries: rows[1], bookings: rows[2], orders: rows[3] });
+        setWarnings(warningsFound);
+      }
+      setLoading(false);
+    }
+    load().catch(() => {
+      if (cancelled) return;
+      setError('Analytics could not be loaded. Please try again.');
+      setLoading(false);
     });
-  }, [user, days]);
-  const chart = Object.values(events.reduce((acc, event) => {
-    const day = event.created_at.slice(0, 10);
-    acc[day] ||= { date: day, visits: 0, enquiries: 0, orders: 0 };
-    if (event.event_type === 'storefront_visit') acc[day].visits++;
-    if (event.event_type === 'enquiry_submission') acc[day].enquiries++;
-    if (event.event_type === 'order_submission') acc[day].orders++;
-    return acc;
-  }, {}));
-  return <><div className="page-header"><div><span className="eyebrow">Real-time data</span><h1>Analytics</h1></div><select className="range-select" value={days} onChange={(e) => setDays(e.target.value)}><option value="7">Last 7 days</option><option value="30">Last 30 days</option><option value="90">Last 90 days</option></select></div><div className="chart-panel panel"><h2>Visits, enquiries & orders</h2>{chart.length ? <ResponsiveContainer width="100%" height={320}><LineChart data={chart}><XAxis dataKey="date" /><YAxis allowDecimals={false} /><Tooltip /><Line type="monotone" dataKey="visits" stroke="#2563EB" strokeWidth={3} /><Line type="monotone" dataKey="enquiries" stroke="#06B6D4" strokeWidth={3} /><Line type="monotone" dataKey="orders" stroke="#16A34A" strokeWidth={3} /></LineChart></ResponsiveContainer> : <div className="empty-inline">No analytics in this period.</div>}</div></>;
+    return () => { cancelled = true; };
+  }, [user, days, reloadToken]);
+
+  const startDate = new Date();
+  startDate.setDate(startDate.getDate() - Number(days) + 1);
+  startDate.setHours(0, 0, 0, 0);
+  const daily = [];
+  for (let offset = 0; offset < Number(days); offset++) {
+    const date = new Date(startDate);
+    date.setDate(startDate.getDate() + offset);
+    daily.push({
+      key: localDateKey(date),
+      date: date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' }),
+      visits: 0, productClicks: 0, enquiries: 0, bookings: 0, orders: 0, whatsapp: 0, calls: 0,
+    });
+  }
+  const byDay = new Map(daily.map((row) => [row.key, row]));
+  report.events.forEach((event) => {
+    const row = byDay.get(localDateKey(event.created_at));
+    if (!row) return;
+    if (event.event_type === 'storefront_visit' || event.event_type === 'qr_visit') row.visits++;
+    if (event.event_type === 'product_click') row.productClicks++;
+    if (event.event_type === 'whatsapp_click') row.whatsapp++;
+    if (event.event_type === 'phone_click') row.calls++;
+  });
+  report.enquiries.forEach((item) => { const row = byDay.get(localDateKey(item.created_at)); if (row) row.enquiries++; });
+  report.bookings.forEach((item) => { const row = byDay.get(localDateKey(item.created_at)); if (row) row.bookings++; });
+  report.orders.forEach((item) => { const row = byDay.get(localDateKey(item.created_at)); if (row) row.orders++; });
+
+  const totals = daily.reduce((summary, day) => {
+    Object.keys(summary).forEach((key) => { summary[key] += day[key]; });
+    return summary;
+  }, { visits: 0, productClicks: 0, enquiries: 0, bookings: 0, orders: 0, whatsapp: 0, calls: 0 });
+  const requests = totals.enquiries + totals.bookings + totals.orders;
+  const conversionRate = totals.visits ? (requests / totals.visits) * 100 : 0;
+  const requestedOrderValue = report.orders
+    .filter((order) => order.status !== 'cancelled')
+    .reduce((sum, order) => sum + Number(order.total_amount || 0), 0);
+  const actionData = [
+    { name: 'Product interest', value: totals.productClicks, color: '#6366f1' },
+    { name: 'Enquiries', value: totals.enquiries, color: '#06b6d4' },
+    { name: 'Bookings', value: totals.bookings, color: '#8b5cf6' },
+    { name: 'Orders', value: totals.orders, color: '#16a34a' },
+    { name: 'WhatsApp', value: totals.whatsapp, color: '#22c55e' },
+    { name: 'Phone calls', value: totals.calls, color: '#f59e0b' },
+  ].filter((item) => item.value > 0);
+  const hasActivity = Object.values(totals).some((value) => value > 0);
+
+  function downloadCsv() {
+    if (!business) return toast.error('Set up a business before exporting analytics.');
+    const rows = [
+      ['SmartQR Analytics Report'],
+      ['Business', business.name],
+      ['Period', `Last ${days} days`],
+      ['Generated', new Date().toLocaleString()],
+      ['Data warnings', warnings.join(' ') || 'None'],
+      [],
+      ['Summary metric', 'Value'],
+      ['Storefront visits', totals.visits],
+      ['Product interests', totals.productClicks],
+      ['Enquiries', totals.enquiries],
+      ['Bookings', totals.bookings],
+      ['Order requests', totals.orders],
+      ['Requested order value (₹)', requestedOrderValue.toFixed(2)],
+      ['WhatsApp clicks', totals.whatsapp],
+      ['Phone clicks', totals.calls],
+      ['Request conversion rate (%)', conversionRate.toFixed(2)],
+      [],
+      ['Date', 'Visits', 'Product interests', 'Enquiries', 'Bookings', 'Orders', 'WhatsApp clicks', 'Phone clicks'],
+      ...daily.map((day) => [day.key, day.visits, day.productClicks, day.enquiries, day.bookings, day.orders, day.whatsapp, day.calls]),
+    ];
+    const csv = `\uFEFF${rows.map((row) => row.map(csvCell).join(',')).join('\r\n')}`;
+    const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+    const anchor = document.createElement('a');
+    anchor.href = url;
+    anchor.download = `${business.slug}-analytics-last-${days}-days.csv`;
+    anchor.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    toast.success('Analytics report downloaded');
+  }
+
+  return (
+    <div className="analytics-page">
+      <div className="page-header analytics-page-header">
+        <div><span className="eyebrow"><TrendingUp size={15} />Business performance</span><h1>Analytics</h1><p>Understand how customers discover and interact with your storefront.</p></div>
+        <div className="analytics-toolbar">
+          <select className="range-select" value={days} onChange={(event) => setDays(event.target.value)} aria-label="Analytics date range"><option value="7">Last 7 days</option><option value="30">Last 30 days</option><option value="90">Last 90 days</option></select>
+          <button className="button ghost" onClick={downloadCsv} disabled={!business || loading}><Download size={16} />Download CSV</button>
+          <button className="button ghost analytics-print-button" onClick={() => window.print()} disabled={!business || loading}><Printer size={16} />Print / PDF</button>
+        </div>
+      </div>
+      {loading ? <div className="panel analytics-loading"><span className="analytics-spinner"></span><p>Loading your analytics...</p></div> :
+      error ? <div className="panel analytics-error"><h2>Analytics unavailable</h2><p>{error}</p><button className="button ghost" onClick={() => setReloadToken((current) => current + 1)}><RefreshCw size={16} />Try again</button></div> :
+      !business ? <div className="empty-state"><h2>Set up a business first</h2><p>Your storefront analytics will appear here after you publish your business.</p></div> :
+      <>
+        <div className="analytics-report-heading"><div><strong>{business.name}</strong><span>Last {days} days · generated {new Date().toLocaleDateString()}</span></div></div>
+        {warnings.length > 0 && <div className="info-banner analytics-warning">Some data sources could not be loaded: {warnings.join(' ')} Apply the latest Supabase migrations and try again.</div>}
+        <div className="analytics-stat-grid">
+          <article className="analytics-stat-card"><span className="analytics-stat-icon visits"><TrendingUp /></span><div><small>Storefront visits</small><strong>{totals.visits.toLocaleString()}</strong><span>People who opened your page</span></div></article>
+          <article className="analytics-stat-card"><span className="analytics-stat-icon interests"><Package /></span><div><small>Product interest</small><strong>{totals.productClicks.toLocaleString()}</strong><span>Product card interactions</span></div></article>
+          <article className="analytics-stat-card"><span className="analytics-stat-icon requests"><MessageSquare /></span><div><small>Customer requests</small><strong>{requests.toLocaleString()}</strong><span>{totals.enquiries} enquiries · {totals.bookings} bookings · {totals.orders} orders</span></div></article>
+          <article className="analytics-stat-card"><span className="analytics-stat-icon conversion"><BarChart3 /></span><div><small>Request conversion</small><strong>{conversionRate.toFixed(1)}%</strong><span>Requests compared with visits</span></div></article>
+        </div>
+        <section className="panel analytics-chart-panel">
+          <div className="analytics-panel-heading"><div><h2>Storefront activity</h2><p>Daily visits and product interest</p></div><span className="analytics-period-pill">{days} day view</span></div>
+          <div className="analytics-chart"><ResponsiveContainer width="100%" height="100%"><AreaChart data={daily} margin={{ top: 10, right: 12, left: -18, bottom: 0 }}>
+            <defs><linearGradient id="visitFill" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#2563eb" stopOpacity={0.24} /><stop offset="95%" stopColor="#2563eb" stopOpacity={0} /></linearGradient><linearGradient id="interestFill" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#8b5cf6" stopOpacity={0.18} /><stop offset="95%" stopColor="#8b5cf6" stopOpacity={0} /></linearGradient></defs>
+            <CartesianGrid stroke="#eef2f7" vertical={false} /><XAxis dataKey="date" tickLine={false} axisLine={false} tick={{ fill: '#94a3b8', fontSize: 11 }} minTickGap={24} /><YAxis allowDecimals={false} tickLine={false} axisLine={false} tick={{ fill: '#94a3b8', fontSize: 11 }} /><Tooltip /><Legend /><Area type="monotone" dataKey="visits" name="Visits" stroke="#2563eb" strokeWidth={3} fill="url(#visitFill)" activeDot={{ r: 5 }} /><Area type="monotone" dataKey="productClicks" name="Product interest" stroke="#8b5cf6" strokeWidth={2} fill="url(#interestFill)" activeDot={{ r: 4 }} />
+          </AreaChart></ResponsiveContainer></div>
+          {!hasActivity && <p className="analytics-chart-empty">No activity recorded in this period yet. Share your QR code to start seeing customer visits and actions.</p>}
+        </section>
+        <div className="analytics-lower-grid">
+          <section className="panel analytics-chart-panel">
+            <div className="analytics-panel-heading"><div><h2>Customer actions</h2><p>What visitors did after opening your storefront</p></div></div>
+            {actionData.length ? <div className="analytics-action-chart"><ResponsiveContainer width="100%" height="100%"><BarChart data={actionData} margin={{ top: 8, right: 12, left: -18, bottom: 5 }}>
+              <CartesianGrid stroke="#eef2f7" vertical={false} /><XAxis dataKey="name" tickLine={false} axisLine={false} tick={{ fill: '#64748b', fontSize: 10 }} interval={0} /><YAxis allowDecimals={false} tickLine={false} axisLine={false} tick={{ fill: '#94a3b8', fontSize: 11 }} /><Tooltip /><Bar dataKey="value" name="Actions" radius={[7, 7, 0, 0]}>{actionData.map((item) => <Cell key={item.name} fill={item.color} />)}</Bar>
+            </BarChart></ResponsiveContainer></div> : <div className="analytics-no-chart">Customer actions will appear here as people interact with your store.</div>}
+          </section>
+          <section className="panel analytics-chart-panel">
+            <div className="analytics-panel-heading"><div><h2>Requests by type</h2><p>Enquiries, appointments and orders</p></div></div>
+            {requests ? <div className="analytics-request-breakdown"><div className="analytics-donut"><ResponsiveContainer width="100%" height="100%"><PieChart><Pie data={[{ name: 'Enquiries', value: totals.enquiries, color: '#06b6d4' }, { name: 'Bookings', value: totals.bookings, color: '#8b5cf6' }, { name: 'Orders', value: totals.orders, color: '#16a34a' }].filter((item) => item.value > 0)} dataKey="value" nameKey="name" innerRadius="62%" outerRadius="88%" paddingAngle={4}>{[{ name: 'Enquiries', value: totals.enquiries, color: '#06b6d4' }, { name: 'Bookings', value: totals.bookings, color: '#8b5cf6' }, { name: 'Orders', value: totals.orders, color: '#16a34a' }].filter((item) => item.value > 0).map((item) => <Cell key={item.name} fill={item.color} />)}</Pie><Tooltip /></PieChart></ResponsiveContainer><strong>{requests}<small>requests</small></strong></div><div className="analytics-legend">{[['Enquiries', totals.enquiries, '#06b6d4'], ['Bookings', totals.bookings, '#8b5cf6'], ['Orders', totals.orders, '#16a34a']].map(([label, value, color]) => <div key={label}><span style={{ background: color }}></span><label>{label}</label><strong>{value}</strong></div>)}<p>Requested order value <strong>₹{requestedOrderValue.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong></p></div></div> : <div className="analytics-no-chart">Customer requests will appear here when someone contacts, books or orders from your store.</div>}
+          </section>
+        </div>
+        {!hasActivity && <div className="analytics-empty-tip"><strong>How to get started</strong><span>Publish your storefront, scan its QR code, and ask a customer to explore it. Visits, enquiries, bookings and orders will show here.</span></div>}
+      </>}
+    </div>
+  );
+}
+
+async function fetchAnalyticsRows(table, columns, businessId, since) {
+  const rows = [];
+  const pageSize = 1000;
+  for (let offset = 0; ; offset += pageSize) {
+    const { data, error } = await supabase.from(table).select(columns)
+      .eq('business_id', businessId)
+      .gte('created_at', since)
+      .order('created_at')
+      .order('id')
+      .range(offset, offset + pageSize - 1);
+    if (error) throw error;
+    rows.push(...(data || []));
+    if (!data || data.length < pageSize) return rows;
+  }
+}
+
+function localDateKey(value) {
+  const date = new Date(value);
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+}
+
+function csvCell(value) {
+  const text = String(value ?? '');
+  return `"${text.replaceAll('"', '""')}"`;
 }
 
 export function SettingsPage() {
