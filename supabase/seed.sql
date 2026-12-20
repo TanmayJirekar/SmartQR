@@ -1,0 +1,2 @@
+-- Development seed only. Do not run in production.
+-- Create a Supabase auth user separately, then set its profile role and use this ID in business owner_id.
