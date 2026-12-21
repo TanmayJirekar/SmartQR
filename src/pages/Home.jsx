@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { ArrowRight, BarChart3, MessageCircle, Package, QrCode, ScanLine, Store, Users } from 'lucide-react';
+import { ArrowRight, BarChart3, MessageCircle, Package, QrCode, ScanLine, ShoppingBag, Store, Users } from 'lucide-react';
 import AdSlot from '../components/common/AdSlot';
 
 const categories = ['Restaurants', 'Cafes', 'Bakeries', 'Salons', 'Beauty Parlours', 'Grocery Shops', 'Clothing', 'Electronics'];
