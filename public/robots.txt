@@ -4,4 +4,4 @@ Disallow: /dashboard
 Disallow: /admin
 Disallow: /setup
 
-Sitemap: https://yourdomain.com/sitemap.xml
+Sitemap: https://www.smartqrbussiness.in/sitemap.xml
